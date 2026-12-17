@@ -24,8 +24,11 @@ sealed interface CallerValidationResult {
 class CallerValidationPolicy(
     private val ownUid: Int,
     private val systemUid: Int = ANDROID_SYSTEM_UID,
-    private val allowedPackages: Map<String, Set<String>> = DEFAULT_ALLOWED_PACKAGES,
+    allowedPackages: Map<String, Set<String>> = DEFAULT_ALLOWED_PACKAGES,
 ) {
+    private val allowedPackages: Map<String, Set<String>> =
+        allowedPackages.mapValues { (_, certs) -> certs.map(::normalizeCertDigest).toSet() }
+
     fun validate(caller: CallerInfo, isDebugBuild: Boolean): CallerValidationResult {
         if (caller.uid == ownUid) {
             return CallerValidationResult.Allowed("own_uid")
@@ -41,7 +44,7 @@ class CallerValidationPolicy(
             ?: return CallerValidationResult.Denied("unknown_package")
 
         val normalizedCallerCerts = caller.signingCertSha256Hex
-            .map { it.lowercase().replace(":", "") }
+            .map(::normalizeCertDigest)
             .toSet()
 
         if (expectedCerts.any { it in normalizedCallerCerts }) {
@@ -57,6 +60,10 @@ class CallerValidationPolicy(
 
     companion object {
         const val ANDROID_SYSTEM_UID: Int = 1000
+
+        /** Normalizes a SHA-256 digest to lowercase hex without separators. */
+        fun normalizeCertDigest(digest: String): String =
+            digest.trim().lowercase().replace(":", "").replace(" ", "")
 
         /**
          * Known Android Auto, Assistant, System UI, Bluetooth, and Media Controller Test packages.

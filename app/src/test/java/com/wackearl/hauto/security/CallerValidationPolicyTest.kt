@@ -60,4 +60,22 @@ class CallerValidationPolicyTest {
 
         assertTrue(policy.validate(blank, isDebugBuild = true) is CallerValidationResult.Denied)
     }
+
+    @Test
+    fun pinnedCertificateInUppercaseWithColonsMatchesLowercaseCallerDigest() {
+        val pinnedUpper = CallerValidationPolicy(
+            ownUid = 10200,
+            systemUid = 1000,
+            allowedPackages = mapOf(
+                "com.google.android.projection.gearhead" to setOf("AA:BB:CC:DD"),
+            ),
+        )
+        val gearhead = CallerInfo(
+            packageName = "com.google.android.projection.gearhead",
+            uid = 10300,
+            signingCertSha256Hex = setOf("aabbccdd"),
+        )
+
+        assertTrue(pinnedUpper.validate(gearhead, isDebugBuild = false) is CallerValidationResult.Allowed)
+    }
 }

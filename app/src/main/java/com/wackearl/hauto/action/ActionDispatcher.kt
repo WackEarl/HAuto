@@ -11,6 +11,8 @@ class ActionDispatcher(
     private val tree: BrowseTree,
     private val debouncer: ActionDebouncer = ActionDebouncer(),
     private val clock: Clock = Clock.systemDefaultZone(),
+    /** Monotonic time source for debouncing; wall-clock changes must not affect it. */
+    private val monotonicMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private val browseTriggerStats = ConcurrentHashMap<String, BrowseTriggerStats>()
 
@@ -45,7 +47,7 @@ class ActionDispatcher(
             }
 
             is MenuItem.ActionItem -> {
-                val nowMs = clock.millis()
+                val nowMs = monotonicMs()
                 when (val acquire = debouncer.tryAcquire(item.actionId, nowMs)) {
                     is ActionDebouncer.AcquireResult.Debounced -> DispatchResult.Debounced(
                         mediaId = item.id,

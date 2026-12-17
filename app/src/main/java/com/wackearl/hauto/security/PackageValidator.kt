@@ -53,7 +53,11 @@ class PackageValidator(
             signatures.map { sig ->
                 digest.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
             }.toSet()
-        } catch (_: Exception) {
+        } catch (e: PackageManager.NameNotFoundException) {
+            if (BuildConfig.DEBUG) Log.d(TAG, "package not found: $packageName", e)
+            emptySet()
+        } catch (e: Exception) {
+            if (BuildConfig.DEBUG) Log.w(TAG, "reading signing certificates failed: $packageName", e)
             emptySet()
         }
     }

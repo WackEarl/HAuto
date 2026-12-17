@@ -30,7 +30,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Run unit tests and assemble debug APK
-        run: ./gradlew test assembleDebug --stacktrace
+        run: ./gradlew test lintDebug assembleDebug --stacktrace
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
