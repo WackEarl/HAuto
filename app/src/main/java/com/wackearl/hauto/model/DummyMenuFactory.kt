@@ -23,6 +23,48 @@ object DummyMenuFactory {
     const val TEST_FOLDER_TRIGGER = "test_folder_trigger"
     const val TEST_FOLDER_TRIGGER_INFO = "test_folder_trigger_info"
 
+    fun createTestTab(): MenuItem.Folder = MenuItem.Folder(
+        id = TAB_TEST,
+        title = "Test",
+        icon = MenuIcon.TEST,
+        contentStyle = ContentStyle.LIST,
+        children = listOf(
+            MenuItem.ActionItem(
+                id = TEST_ACTION_PING,
+                title = "Dummy-Aktion testen",
+                subtitle = "Tippen zeigt Zeitstempel in Wiedergabe",
+                icon = MenuIcon.ACTION,
+                groupTitle = "Wiedergabe-Auslöser",
+                actionId = TEST_ACTION_PING,
+            ),
+            MenuItem.ActionItem(
+                id = TEST_ACTION_ERROR,
+                title = "Fehleranzeige testen",
+                subtitle = "Simuliert STATE_ERROR mit Fehlertext",
+                icon = MenuIcon.ACTION,
+                groupTitle = "Wiedergabe-Auslöser",
+                actionId = TEST_ACTION_ERROR,
+            ),
+            MenuItem.Folder(
+                id = TEST_FOLDER_TRIGGER,
+                title = "Ordner-Auslöser (Test)",
+                subtitle = "Noch nicht ausgelöst",
+                icon = MenuIcon.FOLDER_TRIGGER,
+                groupTitle = "Listen-Auslöser (onLoadChildren)",
+                triggerOnBrowse = true,
+                contentStyle = ContentStyle.LIST,
+                children = listOf(
+                    MenuItem.StatusItem(
+                        id = TEST_FOLDER_TRIGGER_INFO,
+                        title = "onLoadChildren-Zähler",
+                        subtitle = "Noch nicht ausgelöst",
+                        icon = MenuIcon.SENSOR,
+                    ),
+                ),
+            ),
+        ),
+    )
+
     fun create(): BrowseTree {
         val garageTab = MenuItem.Folder(
             id = TAB_GARAGE,
@@ -120,48 +162,6 @@ object DummyMenuFactory {
             ),
         )
 
-        val testTab = MenuItem.Folder(
-            id = TAB_TEST,
-            title = "Test",
-            icon = MenuIcon.TEST,
-            contentStyle = ContentStyle.LIST,
-            children = listOf(
-                MenuItem.ActionItem(
-                    id = TEST_ACTION_PING,
-                    title = "Dummy-Aktion testen",
-                    subtitle = "Tippen zeigt Zeitstempel in Wiedergabe",
-                    icon = MenuIcon.ACTION,
-                    groupTitle = "Wiedergabe-Auslöser",
-                    actionId = TEST_ACTION_PING,
-                ),
-                MenuItem.ActionItem(
-                    id = TEST_ACTION_ERROR,
-                    title = "Fehleranzeige testen",
-                    subtitle = "Simuliert STATE_ERROR mit Fehlertext",
-                    icon = MenuIcon.ACTION,
-                    groupTitle = "Wiedergabe-Auslöser",
-                    actionId = TEST_ACTION_ERROR,
-                ),
-                MenuItem.Folder(
-                    id = TEST_FOLDER_TRIGGER,
-                    title = "Ordner-Auslöser (Test)",
-                    subtitle = "Noch nicht ausgelöst",
-                    icon = MenuIcon.FOLDER_TRIGGER,
-                    groupTitle = "Listen-Auslöser (onLoadChildren)",
-                    triggerOnBrowse = true,
-                    contentStyle = ContentStyle.LIST,
-                    children = listOf(
-                        MenuItem.StatusItem(
-                            id = TEST_FOLDER_TRIGGER_INFO,
-                            title = "onLoadChildren-Zähler",
-                            subtitle = "Noch nicht ausgelöst",
-                            icon = MenuIcon.SENSOR,
-                        ),
-                    ),
-                ),
-            ),
-        )
-
-        return BrowseTree.create(listOf(garageTab, statusTab, testTab))
+        return BrowseTree.create(listOf(garageTab, statusTab, createTestTab()))
     }
 }

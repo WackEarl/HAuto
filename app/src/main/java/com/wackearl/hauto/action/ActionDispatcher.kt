@@ -2,22 +2,37 @@ package com.wackearl.hauto.action
 
 import com.wackearl.hauto.model.BrowseTree
 import com.wackearl.hauto.model.DummyMenuFactory
+import com.wackearl.hauto.model.HaActionTarget
+import com.wackearl.hauto.model.HaStatusTarget
+import com.wackearl.hauto.model.MenuIcon
 import com.wackearl.hauto.model.MenuItem
 import java.time.Clock
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 
 class ActionDispatcher(
-    private val tree: BrowseTree,
+    private val treeProvider: () -> BrowseTree,
     private val debouncer: ActionDebouncer = ActionDebouncer(),
     private val clock: Clock = Clock.systemDefaultZone(),
     /** Monotonic time source for debouncing; wall-clock changes must not affect it. */
     private val monotonicMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
+    constructor(
+        tree: BrowseTree,
+        debouncer: ActionDebouncer = ActionDebouncer(),
+        clock: Clock = Clock.systemDefaultZone(),
+        monotonicMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    ) : this(
+        treeProvider = { tree },
+        debouncer = debouncer,
+        clock = clock,
+        monotonicMs = monotonicMs,
+    )
+
     private val browseTriggerStats = ConcurrentHashMap<String, BrowseTriggerStats>()
 
     fun dispatchPlay(mediaId: String): DispatchResult {
-        val item = tree.findById(mediaId)
+        val item = treeProvider().findById(mediaId)
             ?: return DispatchResult.Error(
                 mediaId = mediaId,
                 errorCode = ERROR_UNKNOWN_ITEM,
@@ -38,11 +53,12 @@ class ActionDispatcher(
                     null
                 }
                 val subtitle = stats?.formatSubtitle() ?: item.subtitle
-                DispatchResult.Success(
+                DispatchResult.StatusInfo(
                     mediaId = item.id,
                     title = item.title,
                     subtitle = subtitle,
                     icon = item.icon,
+                    haTarget = item.haTarget,
                 )
             }
 
@@ -63,12 +79,18 @@ class ActionDispatcher(
                                 errorCode = ERROR_SIMULATED,
                                 message = "Testfehler: Keine Verbindung zu HA (Dummy)",
                             )
+                        } else if (item.haTarget != null) {
+                            DispatchResult.HaAction(
+                                mediaId = item.id,
+                                title = item.title,
+                                icon = item.icon,
+                                target = item.haTarget,
+                            )
                         } else {
-                            val hhmm = HH_MM_FORMATTER.format(clock.instant().atZone(clock.zone))
                             DispatchResult.Success(
                                 mediaId = item.id,
                                 title = item.title,
-                                subtitle = "ausgelöst $hhmm",
+                                subtitle = formatTriggeredNow(),
                                 icon = item.icon,
                             )
                         }
@@ -78,8 +100,13 @@ class ActionDispatcher(
         }
     }
 
+    fun formatTriggeredNow(): String {
+        val hhmm = HH_MM_FORMATTER.format(clock.instant().atZone(clock.zone))
+        return "ausgelöst $hhmm"
+    }
+
     fun recordFolderBrowse(folderId: String): BrowseTriggerStats? {
-        val folder = tree.findById(folderId) as? MenuItem.Folder ?: return null
+        val folder = treeProvider().findById(folderId) as? MenuItem.Folder ?: return null
         if (!folder.triggerOnBrowse) return null
 
         val hhmmss = HH_MM_SS_FORMATTER.format(clock.instant().atZone(clock.zone))
@@ -105,14 +132,29 @@ class ActionDispatcher(
             val mediaId: String,
             val title: String,
             val subtitle: String,
-            val icon: com.wackearl.hauto.model.MenuIcon,
+            val icon: MenuIcon,
+        ) : DispatchResult
+
+        data class StatusInfo(
+            val mediaId: String,
+            val title: String,
+            val subtitle: String,
+            val icon: MenuIcon,
+            val haTarget: HaStatusTarget?,
+        ) : DispatchResult
+
+        data class HaAction(
+            val mediaId: String,
+            val title: String,
+            val icon: MenuIcon,
+            val target: HaActionTarget,
         ) : DispatchResult
 
         data class Debounced(
             val mediaId: String,
             val title: String,
             val remainingMs: Long,
-            val icon: com.wackearl.hauto.model.MenuIcon,
+            val icon: MenuIcon,
         ) : DispatchResult
 
         data class Error(

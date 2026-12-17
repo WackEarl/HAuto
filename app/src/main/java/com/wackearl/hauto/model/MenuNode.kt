@@ -18,6 +18,19 @@ enum class MenuIcon {
     ACTION,
 }
 
+data class HaActionTarget(
+    val domain: String,
+    val service: String,
+    val entityId: String,
+)
+
+data class HaStatusTarget(
+    val entityId: String,
+    val valueMap: Map<String, String> = emptyMap(),
+    val unit: String? = null,
+    val deviceClass: String? = null,
+)
+
 sealed interface MenuItem {
     val id: String
     val title: String
@@ -43,6 +56,7 @@ sealed interface MenuItem {
         override val icon: MenuIcon,
         override val groupTitle: String? = null,
         val actionId: String,
+        val haTarget: HaActionTarget? = null,
     ) : MenuItem
 
     data class StatusItem(
@@ -51,5 +65,6 @@ sealed interface MenuItem {
         override val subtitle: String,
         override val icon: MenuIcon,
         override val groupTitle: String? = null,
+        val haTarget: HaStatusTarget? = null,
     ) : MenuItem
 }

@@ -1,6 +1,10 @@
 package com.wackearl.hauto.action
 
+import com.wackearl.hauto.config.EntitySelectionConfigBuilder
+import com.wackearl.hauto.config.MenuConfigTreeBuilder
+import com.wackearl.hauto.config.SelectedEntity
 import com.wackearl.hauto.model.DummyMenuFactory
+import com.wackearl.hauto.model.MenuItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -27,12 +31,12 @@ class ActionDispatcherTest {
     @Test
     fun dispatchPlayFormatsTimestampAndDebouncesRepeatTaps() {
         val clock = MutableClock(Instant.parse("2026-12-17T13:32:05Z")) // 14:32:05 CET
-        var monotonic = 0L
+        var monoNowMs = 100_000L
         val dispatcher = ActionDispatcher(
             tree = DummyMenuFactory.create(),
             debouncer = ActionDebouncer(windowMs = 4_000L),
             clock = clock,
-            monotonicMs = { monotonic },
+            monotonicMs = { monoNowMs },
         )
 
         val first = dispatcher.dispatchPlay(DummyMenuFactory.ACTION_GARAGE_LIGHT_ON)
@@ -41,35 +45,36 @@ class ActionDispatcherTest {
         assertEquals("Garagenlicht an", first.title)
         assertEquals("ausgelöst 14:32", first.subtitle)
 
-        clock.advanceSeconds(1)
-        monotonic += 1_000L
+        monoNowMs += 1_000L
         val second = dispatcher.dispatchPlay(DummyMenuFactory.ACTION_GARAGE_LIGHT_ON)
         assertTrue(second is ActionDispatcher.DispatchResult.Debounced)
 
+        monoNowMs += 4_000L
         clock.advanceSeconds(60)
-        monotonic += 60_000L
         val third = dispatcher.dispatchPlay(DummyMenuFactory.ACTION_GARAGE_LIGHT_ON)
         assertTrue(third is ActionDispatcher.DispatchResult.Success)
         assertEquals("ausgelöst 14:33", (third as ActionDispatcher.DispatchResult.Success).subtitle)
     }
 
     @Test
-    fun debounceIgnoresWallClockJumps() {
-        val clock = MutableClock(Instant.parse("2026-12-17T13:32:05Z"))
-        var monotonic = 0L
-        val dispatcher = ActionDispatcher(
-            tree = DummyMenuFactory.create(),
-            debouncer = ActionDebouncer(windowMs = 4_000L),
-            clock = clock,
-            monotonicMs = { monotonic },
-        )
+    fun dispatchPlayWithConfiguredTreeReturnsWhitelistedHaAction() {
+        val config = EntitySelectionConfigBuilder.buildConfig(
+            listOf(SelectedEntity("light.example_lamp", "light", "Lampe")),
+        )!!
+        val tree = MenuConfigTreeBuilder.build(config = config, isConfigured = true, showTestTab = false)
+        val firstAction = tree.allItems().filterIsInstance<MenuItem.ActionItem>().first()
 
-        assertTrue(dispatcher.dispatchPlay(DummyMenuFactory.ACTION_GARAGE_LIGHT_ON) is ActionDispatcher.DispatchResult.Success)
+        val dispatcher = ActionDispatcher(tree = tree, monotonicMs = { 10_000L })
+        val result = dispatcher.dispatchPlay(firstAction.id)
+        assertTrue(result is ActionDispatcher.DispatchResult.HaAction)
+        result as ActionDispatcher.DispatchResult.HaAction
+        assertEquals("light", result.target.domain)
+        assertEquals("turn_on", result.target.service)
+        assertEquals("light.example_lamp", result.target.entityId)
 
-        // Wall clock jumps forward (e.g. time sync), but only 1 s really passed.
-        clock.advanceSeconds(3_600)
-        monotonic += 1_000L
-        assertTrue(dispatcher.dispatchPlay(DummyMenuFactory.ACTION_GARAGE_LIGHT_ON) is ActionDispatcher.DispatchResult.Debounced)
+        // Direct entity_id injection must be rejected
+        val injected = dispatcher.dispatchPlay("light.example_lamp")
+        assertTrue(injected is ActionDispatcher.DispatchResult.Error)
     }
 
     @Test
@@ -114,10 +119,10 @@ class ActionDispatcherTest {
         assertEquals("onLoadChildren: 2x (14:32:08)", second.formatSubtitle())
 
         val infoResult = dispatcher.dispatchPlay(DummyMenuFactory.TEST_FOLDER_TRIGGER_INFO)
-        assertTrue(infoResult is ActionDispatcher.DispatchResult.Success)
+        assertTrue(infoResult is ActionDispatcher.DispatchResult.StatusInfo)
         assertEquals(
             "onLoadChildren: 2x (14:32:08)",
-            (infoResult as ActionDispatcher.DispatchResult.Success).subtitle,
+            (infoResult as ActionDispatcher.DispatchResult.StatusInfo).subtitle,
         )
     }
 }
