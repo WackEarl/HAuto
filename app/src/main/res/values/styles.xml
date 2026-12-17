@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.HAuto" parent="@android:style/Theme.Material.Light.DarkActionBar" />
+    <!-- NoActionBar: the screens provide their own Toolbar and apply window
+         insets, because on Android 15+ (targetSdk 35+) the platform action bar
+         overlays the activity content. -->
+    <style name="Theme.HAuto" parent="@android:style/Theme.Material.Light.NoActionBar" />
 </resources>

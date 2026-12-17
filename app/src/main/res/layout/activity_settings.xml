@@ -1,8 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:orientation="vertical">
+
+    <Toolbar
+        android:id="@+id/app_bar"
+        android:layout_width="match_parent"
+        android:layout_height="?android:attr/actionBarSize"
+        android:background="?android:attr/colorPrimary"
+        android:elevation="4dp"
+        android:theme="?android:attr/actionBarTheme"
+        android:titleTextAppearance="?android:attr/textAppearanceLarge"
+        android:popupTheme="?android:attr/actionBarPopupTheme" />
+
+    <ScrollView
+        android:id="@+id/settings_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -28,7 +45,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="@string/settings_primary_url_hint"
+            android:textColorHint="@color/input_hint"
             android:inputType="textUri"
+            android:imeOptions="actionNext"
             android:autofillHints="none"
             android:singleLine="true" />
 
@@ -44,7 +63,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="@string/settings_fallback_url_hint"
+            android:textColorHint="@color/input_hint"
             android:inputType="textUri"
+            android:imeOptions="actionNext"
             android:autofillHints="none"
             android:singleLine="true" />
 
@@ -68,7 +89,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="@string/settings_token_hint_empty"
+            android:textColorHint="@color/input_hint"
+            android:fontFamily="sans-serif"
             android:inputType="textPassword"
+            android:imeOptions="actionDone"
             android:autofillHints="none"
             android:singleLine="true" />
 
@@ -106,7 +130,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:textSize="14sp" />
+            android:accessibilityLiveRegion="polite"
+            android:textSize="15sp"
+            android:textStyle="bold" />
 
         <View
             android:layout_width="match_parent"
@@ -137,3 +163,4 @@
 
     </LinearLayout>
 </ScrollView>
+</LinearLayout>

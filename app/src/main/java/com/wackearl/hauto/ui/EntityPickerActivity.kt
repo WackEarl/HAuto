@@ -63,7 +63,7 @@ class EntityPickerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_entity_picker)
+        SystemBarInsets.setContentViewWithInsets(this, R.layout.activity_entity_picker, R.id.picker_content)
 
         settingsRepository = EncryptedSettingsRepository(applicationContext)
         haClient = HomeAssistantClient()
