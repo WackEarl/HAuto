@@ -61,7 +61,7 @@ class BrowseTreeTest {
         )
         assertFalse(
             "Garage gate opener must not be included in v1",
-            actionIds.any { it.contains("schaltermodul") || it.contains("gate") || it.contains("tor") },
+            actionIds.any { it.contains("opener") || it.contains("gate") || it.contains("tor") },
         )
     }
 

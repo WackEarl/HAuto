@@ -2,37 +2,90 @@
 
 package com.wackearl.hauto.service
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
+import android.os.SystemClock
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.media.MediaBrowserServiceCompat
 import androidx.media.utils.MediaConstants
 import com.wackearl.hauto.BuildConfig
 import com.wackearl.hauto.action.ActionDispatcher
+import com.wackearl.hauto.config.MenuConfigTreeBuilder
+import com.wackearl.hauto.config.StatusFormatter
 import com.wackearl.hauto.model.BrowseTree
 import com.wackearl.hauto.model.DummyMenuFactory
 import com.wackearl.hauto.model.MenuIcon
 import com.wackearl.hauto.model.MenuItem
+import com.wackearl.hauto.network.HaResult
+import com.wackearl.hauto.network.HomeAssistantClient
 import com.wackearl.hauto.security.PackageValidator
+import com.wackearl.hauto.storage.EncryptedSettingsRepository
+import com.wackearl.hauto.storage.SettingsStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     private lateinit var mediaSession: MediaSessionCompat
     private lateinit var packageValidator: PackageValidator
-    private lateinit var tree: BrowseTree
+    private lateinit var settingsStore: SettingsStore
+    private lateinit var haClient: HomeAssistantClient
     private lateinit var dispatcher: ActionDispatcher
     private lateinit var mapper: MediaItemMapper
+
+    @Volatile
+    private var currentTree: BrowseTree = MenuConfigTreeBuilder.build(
+        config = null,
+        isConfigured = false,
+        showTestTab = false,
+    )
+
+    private val liveStatusSubtitles = ConcurrentHashMap<String, String>()
+    private val lastFolderRefreshMs = ConcurrentHashMap<String, Long>()
+    private val folderRefreshJobs = ConcurrentHashMap<String, Job>()
+
+    private val settingsChangedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == EncryptedSettingsRepository.ACTION_SETTINGS_CHANGED) {
+                reloadTreeFromSettings(notifyRoot = true)
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
 
-        tree = DummyMenuFactory.create()
-        dispatcher = ActionDispatcher(tree = tree)
+        settingsStore = EncryptedSettingsRepository(applicationContext)
+        haClient = HomeAssistantClient()
         mapper = MediaItemMapper(packageName = packageName)
         packageValidator = PackageValidator(applicationContext)
+        dispatcher = ActionDispatcher(treeProvider = { currentTree })
+
+        reloadTreeFromSettings(notifyRoot = false)
+
+        ContextCompat.registerReceiver(
+            this,
+            settingsChangedReceiver,
+            IntentFilter(EncryptedSettingsRepository.ACTION_SETTINGS_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
 
         mediaSession = MediaSessionCompat(this, TAG).apply {
             setCallback(SessionCallback())
@@ -41,7 +94,7 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
                 buildMetadata(
                     mediaId = BrowseTree.ROOT_ID,
                     title = "HAuto",
-                    subtitle = "Bereit (M1 Dummy)",
+                    subtitle = "Bereit",
                     icon = MenuIcon.GARAGE,
                 ),
             )
@@ -52,6 +105,12 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
     }
 
     override fun onDestroy() {
+        try {
+            unregisterReceiver(settingsChangedReceiver)
+        } catch (_: IllegalArgumentException) {
+            // Receiver was not registered.
+        }
+        serviceScope.cancel()
         mediaSession.isActive = false
         mediaSession.release()
         super.onDestroy()
@@ -65,6 +124,8 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
         if (!packageValidator.isCallerAllowed(clientPackageName, clientUid)) {
             return null
         }
+
+        reloadTreeFromSettings(notifyRoot = false)
 
         val extras = Bundle().apply {
             putBoolean(CONTENT_STYLE_SUPPORTED_KEY, true)
@@ -87,10 +148,13 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
     ) {
         val triggerStats = dispatcher.recordFolderBrowse(parentId)
         if (triggerStats != null && BuildConfig.DEBUG) {
-            Log.d(TAG, "onLoadChildren trigger folder=$parentId count=${triggerStats.count} at=${triggerStats.lastTriggeredTime}")
+            Log.d(
+                TAG,
+                "onLoadChildren trigger folder=$parentId count=${triggerStats.count} at=${triggerStats.lastTriggeredTime}",
+            )
         }
 
-        val children = tree.childrenOf(parentId)
+        val children = currentTree.childrenOf(parentId)
         if (children == null) {
             result.sendResult(mutableListOf())
             return
@@ -102,6 +166,79 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
         }.toMutableList()
 
         result.sendResult(mediaItems)
+
+        val statusChildren = children.filterIsInstance<MenuItem.StatusItem>()
+            .filter { it.haTarget != null }
+        if (statusChildren.isNotEmpty()) {
+            triggerStatusRefreshIfNeeded(parentId, statusChildren)
+        }
+    }
+
+    private fun reloadTreeFromSettings(notifyRoot: Boolean) {
+        val snapshot = settingsStore.loadSnapshot()
+        currentTree = MenuConfigTreeBuilder.build(
+            config = snapshot.menuConfig,
+            isConfigured = snapshot.isConfigured,
+            showTestTab = snapshot.showTestTab,
+        )
+        if (notifyRoot) {
+            lastFolderRefreshMs.clear()
+            notifyChildrenChanged(BrowseTree.ROOT_ID)
+        }
+    }
+
+    private fun triggerStatusRefreshIfNeeded(
+        parentId: String,
+        statusItems: List<MenuItem.StatusItem>,
+    ) {
+        val nowMs = SystemClock.elapsedRealtime()
+        val lastMs = lastFolderRefreshMs[parentId] ?: 0L
+        if (nowMs - lastMs < STATUS_REFRESH_COOLDOWN_MS) return
+
+        val snapshot = settingsStore.loadSnapshot()
+        val token = settingsStore.getToken().orEmpty()
+        if (snapshot.primaryUrl.isBlank() || token.isBlank()) return
+
+        lastFolderRefreshMs[parentId] = nowMs
+        folderRefreshJobs[parentId]?.cancel()
+        folderRefreshJobs[parentId] = serviceScope.launch {
+            var changed = false
+            val results = statusItems.map { item ->
+                val target = item.haTarget!!
+                async {
+                    val res = haClient.getState(
+                        primaryUrl = snapshot.primaryUrl,
+                        fallbackUrl = snapshot.fallbackUrl,
+                        token = token,
+                        entityId = target.entityId,
+                    )
+                    item to res
+                }
+            }.awaitAll()
+
+            for ((item, res) in results) {
+                val target = item.haTarget ?: continue
+                val formatted = when (res) {
+                    is HaResult.Success -> StatusFormatter.format(
+                        rawState = res.data.state,
+                        domain = res.data.domain,
+                        deviceClass = target.deviceClass ?: res.data.deviceClass,
+                        unit = target.unit ?: res.data.unit,
+                        customMap = target.valueMap,
+                    )
+
+                    is HaResult.Error -> res.message
+                }
+                val previous = liveStatusSubtitles.put(item.id, formatted)
+                if (previous != formatted) {
+                    changed = true
+                }
+            }
+
+            if (changed) {
+                notifyChildrenChanged(parentId)
+            }
+        }
     }
 
     private fun resolveDynamicSubtitle(item: MenuItem): String? {
@@ -109,7 +246,8 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
             DummyMenuFactory.TEST_FOLDER_TRIGGER,
             DummyMenuFactory.TEST_FOLDER_TRIGGER_INFO ->
                 dispatcher.getBrowseTriggerStats(DummyMenuFactory.TEST_FOLDER_TRIGGER)?.formatSubtitle()
-            else -> null
+
+            else -> liveStatusSubtitles[item.id]
         }
     }
 
@@ -131,6 +269,28 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
                         ),
                     )
                     mediaSession.setPlaybackState(buildIdlePlaybackState())
+                }
+
+                is ActionDispatcher.DispatchResult.StatusInfo -> {
+                    val currentSubtitle = liveStatusSubtitles[result.mediaId] ?: result.subtitle
+                    mediaSession.setMetadata(
+                        buildMetadata(
+                            mediaId = result.mediaId,
+                            title = result.title,
+                            subtitle = currentSubtitle,
+                            icon = result.icon,
+                        ),
+                    )
+                    mediaSession.setPlaybackState(buildIdlePlaybackState())
+
+                    val target = result.haTarget
+                    if (target != null) {
+                        refreshSingleStatus(result.mediaId, result.title, result.icon, target)
+                    }
+                }
+
+                is ActionDispatcher.DispatchResult.HaAction -> {
+                    executeHaAction(result)
                 }
 
                 is ActionDispatcher.DispatchResult.Debounced -> {
@@ -170,6 +330,101 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
         }
     }
 
+    private fun executeHaAction(action: ActionDispatcher.DispatchResult.HaAction) {
+        val snapshot = settingsStore.loadSnapshot()
+        val token = settingsStore.getToken().orEmpty()
+        if (snapshot.primaryUrl.isBlank() || token.isBlank()) {
+            mediaSession.setPlaybackState(
+                buildErrorPlaybackState("Bitte zuerst in der HAuto-App einrichten"),
+            )
+            return
+        }
+
+        mediaSession.setMetadata(
+            buildMetadata(
+                mediaId = action.mediaId,
+                title = action.title,
+                subtitle = "Wird ausgeführt …",
+                icon = action.icon,
+            ),
+        )
+        mediaSession.setPlaybackState(buildIdlePlaybackState())
+
+        serviceScope.launch {
+            val res = haClient.callService(
+                primaryUrl = snapshot.primaryUrl,
+                fallbackUrl = snapshot.fallbackUrl,
+                token = token,
+                domain = action.target.domain,
+                service = action.target.service,
+                entityId = action.target.entityId,
+            )
+            when (res) {
+                is HaResult.Success -> {
+                    mediaSession.setMetadata(
+                        buildMetadata(
+                            mediaId = action.mediaId,
+                            title = action.title,
+                            subtitle = dispatcher.formatTriggeredNow(),
+                            icon = action.icon,
+                        ),
+                    )
+                    mediaSession.setPlaybackState(buildIdlePlaybackState())
+                }
+
+                is HaResult.Error -> {
+                    mediaSession.setPlaybackState(buildErrorPlaybackState(res.message))
+                }
+            }
+        }
+    }
+
+    private fun refreshSingleStatus(
+        mediaId: String,
+        title: String,
+        icon: MenuIcon,
+        target: com.wackearl.hauto.model.HaStatusTarget,
+    ) {
+        val snapshot = settingsStore.loadSnapshot()
+        val token = settingsStore.getToken().orEmpty()
+        if (snapshot.primaryUrl.isBlank() || token.isBlank()) return
+
+        serviceScope.launch {
+            when (
+                val res = haClient.getState(
+                    primaryUrl = snapshot.primaryUrl,
+                    fallbackUrl = snapshot.fallbackUrl,
+                    token = token,
+                    entityId = target.entityId,
+                )
+            ) {
+                is HaResult.Success -> {
+                    val formatted = StatusFormatter.format(
+                        rawState = res.data.state,
+                        domain = res.data.domain,
+                        deviceClass = target.deviceClass ?: res.data.deviceClass,
+                        unit = target.unit ?: res.data.unit,
+                        customMap = target.valueMap,
+                    )
+                    liveStatusSubtitles[mediaId] = formatted
+                    mediaSession.setMetadata(
+                        buildMetadata(
+                            mediaId = mediaId,
+                            title = title,
+                            subtitle = formatted,
+                            icon = icon,
+                        ),
+                    )
+                    mediaSession.setPlaybackState(buildIdlePlaybackState())
+                }
+
+                is HaResult.Error -> {
+                    mediaSession.setPlaybackState(buildErrorPlaybackState(res.message))
+                }
+            }
+        }
+    }
+
     private fun buildIdlePlaybackState(): PlaybackStateCompat {
         return PlaybackStateCompat.Builder()
             .setActions(SUPPORTED_ACTIONS)
@@ -206,6 +461,7 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
     companion object {
         private const val TAG = "HAutoMediaService"
         private const val CONTENT_STYLE_SUPPORTED_KEY = "android.media.browse.CONTENT_STYLE_SUPPORTED"
+        private const val STATUS_REFRESH_COOLDOWN_MS = 5_000L
         private const val SUPPORTED_ACTIONS =
             PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
                 PlaybackStateCompat.ACTION_PAUSE or

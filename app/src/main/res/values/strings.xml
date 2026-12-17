@@ -1,4 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">HAuto</string>
+    <string name="settings_subtitle">Home Assistant für Android Auto</string>
+    <string name="settings_primary_url_label">Home Assistant URL (HTTPS)</string>
+    <string name="settings_primary_url_hint">https://ha.example.com</string>
+    <string name="settings_fallback_url_label">Fallback-URL (optional, HTTPS)</string>
+    <string name="settings_fallback_url_hint">https://fallback.example.com</string>
+    <string name="settings_token_label">Long-Lived Access Token</string>
+    <string name="settings_token_hint_empty">Token hier einfügen</string>
+    <string name="settings_token_hint_saved">Neuen Token eingeben zum Ersetzen</string>
+    <string name="settings_token_saved">Token gespeichert (verschlüsselt)</string>
+    <string name="settings_token_missing">Kein Token gespeichert</string>
+    <string name="settings_show_test_tab">Test-Tab in Android Auto anzeigen</string>
+    <string name="settings_save">Speichern</string>
+    <string name="settings_test_connection">Verbindung testen</string>
+    <string name="settings_choose_entries">Einträge wählen</string>
+    <string name="settings_clear_token">Token löschen</string>
+    <string name="settings_saved_ok">Gespeichert</string>
+    <string name="settings_token_cleared">Token gelöscht</string>
+    <string name="settings_testing">Verbindung wird geprüft …</string>
+    <string name="settings_connection_ok">Verbindung OK</string>
+    <string name="settings_need_url_and_token">Bitte zuerst HTTPS-URL und Token speichern.</string>
+    <string name="settings_entries_summary_none">Keine Einträge gewählt</string>
+    <string name="settings_entries_summary_count">%1$d Einträge aktiv</string>
+
+    <string name="picker_title">Einträge wählen</string>
+    <string name="picker_search_hint">Suchen nach Name oder Entity-ID …</string>
+    <string name="picker_only_selected">Nur ausgewählte</string>
+    <string name="picker_hide_unavailable">Nicht verfügbare ausblenden</string>
+    <string name="picker_loading">Entitäten werden geladen …</string>
+    <string name="picker_retry">Erneut versuchen</string>
+    <string name="picker_save">Auswahl speichern</string>
+    <string name="picker_rename_title">Anzeigename ändern</string>
+    <string name="picker_rename_ok">Übernehmen</string>
+    <string name="picker_rename_cancel">Abbrechen</string>
+    <string name="picker_empty">Keine passenden Entitäten gefunden.</string>
+    <string name="picker_count_info">%1$d sichtbar · %2$d gewählt</string>
+    <string name="picker_move_up">Nach oben</string>
+    <string name="picker_move_down">Nach unten</string>
+    <string name="picker_rename">Umbenennen</string>
 </resources>
