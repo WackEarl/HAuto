@@ -2,7 +2,9 @@ package com.wackearl.hauto.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.InputType
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -40,7 +42,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_settings)
+        SystemBarInsets.setContentViewWithInsets(this, R.layout.activity_settings, R.id.settings_scroll)
 
         settingsRepository = EncryptedSettingsRepository(applicationContext)
         haClient = HomeAssistantClient()
@@ -48,6 +50,10 @@ class SettingsActivity : Activity() {
         inputPrimaryUrl = findViewById(R.id.input_primary_url)
         inputFallbackUrl = findViewById(R.id.input_fallback_url)
         inputToken = findViewById(R.id.input_token)
+        // Password input switches the field to a monospace font; keep the
+        // normal UI font for both the hint and the entered token.
+        inputToken.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        inputToken.typeface = Typeface.SANS_SERIF
         textTokenStatus = findViewById(R.id.text_token_status)
         checkboxShowTestTab = findViewById(R.id.checkbox_show_test_tab)
         textStatusMessage = findViewById(R.id.text_status_message)

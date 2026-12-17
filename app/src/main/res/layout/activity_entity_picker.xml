@@ -2,14 +2,32 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:orientation="vertical">
+
+    <Toolbar
+        android:id="@+id/app_bar"
+        android:layout_width="match_parent"
+        android:layout_height="?android:attr/actionBarSize"
+        android:background="?android:attr/colorPrimary"
+        android:elevation="4dp"
+        android:theme="?android:attr/actionBarTheme"
+        android:titleTextAppearance="?android:attr/textAppearanceLarge"
+        android:popupTheme="?android:attr/actionBarPopupTheme" />
+
+    <LinearLayout
+        android:id="@+id/picker_content"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:padding="12dp">
 
     <EditText
         android:id="@+id/input_search"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="@string/picker_search_hint"
+        android:textColorHint="@color/input_hint"
         android:inputType="textFilter"
         android:autofillHints="none"
         android:singleLine="true" />
@@ -108,4 +126,5 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="@string/picker_save" />
+</LinearLayout>
 </LinearLayout>
