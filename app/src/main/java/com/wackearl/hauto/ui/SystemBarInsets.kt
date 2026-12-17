@@ -2,6 +2,7 @@ package com.wackearl.hauto.ui
 
 import android.app.Activity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Toolbar
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -21,14 +22,16 @@ object SystemBarInsets {
 
     /**
      * Padding for the area below the app bar: left/right follow system bars and
-     * display cutout, bottom follows the navigation bar or the keyboard,
-     * whichever is taller. The top is covered by the app bar itself.
+     * display cutout, bottom follows the navigation bar, the tappable
+     * element inset, or the keyboard, whichever is tallest, so bottom
+     * anchored buttons stay above the gesture/navigation bar. The top is
+     * covered by the app bar itself.
      */
-    fun contentPadding(safe: Insets, imeBottom: Int): ContentPadding = ContentPadding(
+    fun contentPadding(safe: Insets, tappableBottom: Int, imeBottom: Int): ContentPadding = ContentPadding(
         left = safe.left,
         top = 0,
         right = safe.right,
-        bottom = maxOf(safe.bottom, imeBottom),
+        bottom = maxOf(safe.bottom, tappableBottom, imeBottom),
     )
 
     /**
@@ -63,11 +66,14 @@ object SystemBarInsets {
         val contentRight = content.paddingRight
         val contentBottom = content.paddingBottom
 
-        val root = appBar.rootView
+        // Listen on the activity's own root layout, not the decor view, so the
+        // decor keeps its default inset handling.
+        val root = (activity.findViewById<View>(android.R.id.content) as ViewGroup).getChildAt(0)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val safe = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
+            val tappableBottom = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
             val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
 
             appBar.setPadding(
@@ -77,7 +83,7 @@ object SystemBarInsets {
                 barBottom,
             )
 
-            val padding = contentPadding(safe, imeBottom)
+            val padding = contentPadding(safe, tappableBottom, imeBottom)
             content.setPadding(
                 contentLeft + padding.left,
                 contentTop + padding.top,
