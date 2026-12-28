@@ -1,5 +1,7 @@
 package com.wackearl.hauto.config
 
+import com.wackearl.hauto.R
+import com.wackearl.hauto.text.TextSource
 import com.wackearl.hauto.model.BrowseTree
 import com.wackearl.hauto.model.ContentStyle
 import com.wackearl.hauto.model.DummyMenuFactory
@@ -9,10 +11,7 @@ import com.wackearl.hauto.model.MenuIcon
 import com.wackearl.hauto.model.MenuItem
 import java.security.MessageDigest
 
-object MenuConfigTreeBuilder {
-
-    const val SETUP_TAB_ID = "hauto_setup_tab"
-    const val SETUP_INFO_ID = "hauto_setup_info"
+class MenuConfigTreeBuilder(private val texts: TextSource) {
 
     fun build(
         config: MenuConfig?,
@@ -30,8 +29,8 @@ object MenuConfigTreeBuilder {
                 children = listOf(
                     MenuItem.StatusItem(
                         id = SETUP_INFO_ID,
-                        title = "In der HAuto-App einrichten",
-                        subtitle = "URL, Token und Einträge auf dem Handy speichern",
+                        title = texts.get(R.string.setup_title),
+                        subtitle = texts.get(R.string.setup_subtitle),
                         icon = MenuIcon.STATUS,
                     ),
                 ),
@@ -53,7 +52,7 @@ object MenuConfigTreeBuilder {
         }
 
         if (showTestTab && tabs.size < BrowseTree.MAX_ROOT_TABS) {
-            tabs += DummyMenuFactory.createTestTab()
+            tabs += DummyMenuFactory(texts).createTestTab()
         }
 
         return BrowseTree.create(tabs)
@@ -91,7 +90,7 @@ object MenuConfigTreeBuilder {
             return MenuItem.StatusItem(
                 id = mediaId,
                 title = entry.title,
-                subtitle = "Wird geladen …",
+                subtitle = texts.get(R.string.status_loading),
                 icon = MenuIcon.SENSOR,
                 groupTitle = entry.groupTitle,
                 haTarget = HaStatusTarget(
@@ -121,7 +120,7 @@ object MenuConfigTreeBuilder {
         val lower = tab.title.lowercase()
         return when {
             lower.contains("status") -> MenuIcon.STATUS
-            lower.contains("szen") -> MenuIcon.ACTION
+            lower.contains("szen") || lower.contains("scene") -> MenuIcon.ACTION
             lower.contains("test") -> MenuIcon.TEST
             tab.items.all { it.status != null } -> MenuIcon.STATUS
             else -> MenuIcon.GARAGE
@@ -131,5 +130,10 @@ object MenuConfigTreeBuilder {
     private fun shortHash(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return digest.take(8).joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        const val SETUP_TAB_ID = "hauto_setup_tab"
+        const val SETUP_INFO_ID = "hauto_setup_info"
     }
 }

@@ -1,5 +1,6 @@
 package com.wackearl.hauto.ui
 
+import com.wackearl.hauto.text.ResourceTextSource
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Typeface
@@ -28,6 +29,8 @@ class SettingsActivity : Activity() {
 
     private lateinit var settingsRepository: EncryptedSettingsRepository
     private lateinit var haClient: HomeAssistantClient
+    private lateinit var urlValidator: UrlValidator
+    private lateinit var selectionBuilder: EntitySelectionConfigBuilder
 
     private lateinit var inputPrimaryUrl: EditText
     private lateinit var inputFallbackUrl: EditText
@@ -45,7 +48,10 @@ class SettingsActivity : Activity() {
         SystemBarInsets.setContentViewWithInsets(this, R.layout.activity_settings, R.id.settings_scroll)
 
         settingsRepository = EncryptedSettingsRepository(applicationContext)
-        haClient = HomeAssistantClient()
+        val texts = ResourceTextSource(applicationContext)
+        haClient = HomeAssistantClient(texts)
+        urlValidator = UrlValidator(texts)
+        selectionBuilder = EntitySelectionConfigBuilder(texts)
 
         inputPrimaryUrl = findViewById(R.id.input_primary_url)
         inputFallbackUrl = findViewById(R.id.input_fallback_url)
@@ -100,7 +106,7 @@ class SettingsActivity : Activity() {
             buttonClearToken.isEnabled = false
         }
 
-        val selectedCount = EntitySelectionConfigBuilder.extractSelections(snapshot.menuConfig).size
+        val selectedCount = selectionBuilder.extractSelections(snapshot.menuConfig).size
         textEntriesSummary.text = if (selectedCount == 0) {
             getString(R.string.settings_entries_summary_none)
         } else {
@@ -112,7 +118,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun saveSettings(): Boolean {
-        val primaryValidation = UrlValidator.validateHttpsUrl(
+        val primaryValidation = urlValidator.validateHttpsUrl(
             inputPrimaryUrl.text?.toString().orEmpty(),
             allowEmpty = false,
         )
@@ -121,12 +127,12 @@ class SettingsActivity : Activity() {
             return false
         }
 
-        val fallbackValidation = UrlValidator.validateHttpsUrl(
+        val fallbackValidation = urlValidator.validateHttpsUrl(
             inputFallbackUrl.text?.toString().orEmpty(),
             allowEmpty = true,
         )
         if (fallbackValidation is UrlValidationResult.Invalid) {
-            textStatusMessage.text = "Fallback-URL: ${fallbackValidation.errorMessage}"
+            textStatusMessage.text = getString(R.string.settings_fallback_url_error, fallbackValidation.errorMessage)
             return false
         }
 

@@ -1,5 +1,7 @@
 package com.wackearl.hauto.config
 
+import com.wackearl.hauto.R
+import com.wackearl.hauto.text.TextSource
 import com.wackearl.hauto.model.BrowseTree
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -11,66 +13,44 @@ sealed interface MenuConfigResult {
     }
 }
 
-object MenuConfigValidator {
-    val ALLOWED_ACTION_SERVICES: Map<String, Set<String>> = mapOf(
-        "light" to setOf("turn_on", "turn_off"),
-        "switch" to setOf("turn_on", "turn_off"),
-        "input_boolean" to setOf("turn_on", "turn_off"),
-        "scene" to setOf("turn_on"),
-        "script" to setOf("turn_on"),
-    )
-
-    val ALLOWED_STATUS_DOMAINS: Set<String> = setOf("sensor", "binary_sensor")
-
-    val ALLOWED_PICKER_DOMAINS: Set<String> =
-        ALLOWED_ACTION_SERVICES.keys + ALLOWED_STATUS_DOMAINS
-
-    private val ENTITY_ID_REGEX = Regex("^[a-z0-9_]+\\.[a-z0-9_]+$")
-
-    private val json = Json {
-        ignoreUnknownKeys = false
-        prettyPrint = true
-        encodeDefaults = false
-    }
+class MenuConfigValidator(private val texts: TextSource) {
 
     fun parseAndValidate(rawJson: String): MenuConfigResult {
         if (rawJson.isBlank()) {
-            return MenuConfigResult.Invalid(listOf("Menü-Konfiguration ist leer."))
+            return MenuConfigResult.Invalid(listOf(texts.get(R.string.error_config_empty)))
         }
         val parsed = try {
             json.decodeFromString<MenuConfig>(rawJson)
         } catch (e: SerializationException) {
-            return MenuConfigResult.Invalid(listOf("Ungültiges JSON: " + (e.message ?: "Syntaxfehler")))
+            return MenuConfigResult.Invalid(listOf(texts.get(R.string.error_invalid_json, e.message ?: texts.get(R.string.error_syntax))))
         } catch (e: IllegalArgumentException) {
-            return MenuConfigResult.Invalid(listOf("Ungültiges JSON: " + (e.message ?: "Formatfehler")))
+            return MenuConfigResult.Invalid(listOf(texts.get(R.string.error_invalid_json, e.message ?: texts.get(R.string.error_format))))
         }
         return validate(parsed)
     }
-
-    fun encode(config: MenuConfig): String = json.encodeToString(config)
 
     fun validate(config: MenuConfig): MenuConfigResult {
         val errors = mutableListOf<String>()
 
         if (config.tabs.isEmpty()) {
-            errors += "Mindestens ein Tab erforderlich."
+            errors += texts.get(R.string.error_no_tab)
         }
         if (config.tabs.size > BrowseTree.MAX_ROOT_TABS) {
-            errors += "Maximal " + BrowseTree.MAX_ROOT_TABS + " Tabs erlaubt (gefunden: " + config.tabs.size + ")."
+            errors += texts.get(R.string.error_max_tabs, BrowseTree.MAX_ROOT_TABS, config.tabs.size)
         }
 
         config.tabs.forEachIndexed { tabIdx, tab ->
             val tabPath = "Tab #" + (tabIdx + 1)
             if (tab.title.isBlank()) {
-                errors += "$tabPath: Titel darf nicht leer sein."
+                errors += texts.get(R.string.error_title_empty, tabPath)
             }
             if (tab.items.isEmpty()) {
-                errors += "$tabPath ('" + tab.title + "'): Tab enthält keine Einträge."
+                errors += texts.get(R.string.error_tab_empty, tabPath, tab.title)
             }
             tab.items.forEachIndexed { itemIdx, entry ->
                 validateEntry(
                     entry = entry,
-                    path = "$tabPath ('" + tab.title + "') -> Eintrag #" + (itemIdx + 1),
+                    path = texts.get(R.string.error_path_entry, tabPath, tab.title, itemIdx + 1),
                     depthUnderTab = 1,
                     errors = errors,
                 )
@@ -91,16 +71,16 @@ object MenuConfigValidator {
         errors: MutableList<String>,
     ) {
         if (depthUnderTab > MAX_DEPTH_UNDER_TAB) {
-            errors += "$path ('" + entry.title + "'): Maximale Verschachtelungstiefe ($MAX_DEPTH_UNDER_TAB unter einem Tab) überschritten."
+            errors += texts.get(R.string.error_max_depth, path, entry.title, MAX_DEPTH_UNDER_TAB)
             return
         }
         if (entry.title.isBlank()) {
-            errors += "$path: Titel darf nicht leer sein."
+            errors += texts.get(R.string.error_title_empty, path)
         }
 
         val kindCount = listOfNotNull(entry.action, entry.status, entry.items).size
         if (kindCount != 1) {
-            errors += "$path ('" + entry.title + "'): Genau eines von action, status oder items muss gesetzt sein."
+            errors += texts.get(R.string.error_one_kind, path, entry.title)
             return
         }
 
@@ -108,7 +88,7 @@ object MenuConfigValidator {
         entry.status?.let { validateStatus(it, "$path ('" + entry.title + "')", errors) }
         entry.items?.let { children ->
             if (children.isEmpty()) {
-                errors += "$path ('" + entry.title + "'): Unterordner darf nicht leer sein."
+                errors += texts.get(R.string.error_folder_empty, path, entry.title)
             }
             children.forEachIndexed { idx, child ->
                 validateEntry(
@@ -131,25 +111,25 @@ object MenuConfigValidator {
         val entityId = action.entityId.trim().lowercase()
 
         if (service.contains("toggle")) {
-            errors += "$path: 'toggle' ist nicht erlaubt (bitte getrennte an/aus-Einträge verwenden)."
+            errors += texts.get(R.string.error_toggle, path)
             return
         }
 
         val allowedServices = ALLOWED_ACTION_SERVICES[domain]
         if (allowedServices == null) {
-            errors += "$path: Domain '" + action.domain + "' ist nicht erlaubt."
+            errors += texts.get(R.string.error_domain_not_allowed, path, action.domain)
             return
         }
         if (service !in allowedServices) {
-            errors += "$path: Service '$domain.$service' ist nicht erlaubt."
+            errors += texts.get(R.string.error_service_not_allowed, path, "$domain.$service")
         }
         if (!ENTITY_ID_REGEX.matches(entityId)) {
-            errors += "$path: Ungültige entity_id '" + action.entityId + "'."
+            errors += texts.get(R.string.error_entity_id, path, action.entityId)
             return
         }
         val entityDomain = entityId.substringBefore('.')
         if (entityDomain != domain) {
-            errors += "$path: entity_id '" + action.entityId + "' passt nicht zur Domain '$domain'."
+            errors += texts.get(R.string.error_entity_domain, path, action.entityId, domain)
         }
     }
 
@@ -160,14 +140,39 @@ object MenuConfigValidator {
     ) {
         val entityId = status.entityId.trim().lowercase()
         if (!ENTITY_ID_REGEX.matches(entityId)) {
-            errors += "$path: Ungültige Status-entity_id '" + status.entityId + "'."
+            errors += texts.get(R.string.error_status_entity_id, path, status.entityId)
             return
         }
         val domain = entityId.substringBefore('.')
         if (domain !in ALLOWED_STATUS_DOMAINS) {
-            errors += "$path: Status-Domain '$domain' ist nicht erlaubt."
+            errors += texts.get(R.string.error_status_domain, path, domain)
         }
     }
 
+    companion object {
+    val ALLOWED_ACTION_SERVICES: Map<String, Set<String>> = mapOf(
+        "light" to setOf("turn_on", "turn_off"),
+        "switch" to setOf("turn_on", "turn_off"),
+        "input_boolean" to setOf("turn_on", "turn_off"),
+        "scene" to setOf("turn_on"),
+        "script" to setOf("turn_on"),
+    )
+
+    val ALLOWED_STATUS_DOMAINS: Set<String> = setOf("sensor", "binary_sensor")
+
+    val ALLOWED_PICKER_DOMAINS: Set<String> =
+        ALLOWED_ACTION_SERVICES.keys + ALLOWED_STATUS_DOMAINS
+
+    private val ENTITY_ID_REGEX = Regex("^[a-z0-9_]+\\.[a-z0-9_]+$")
+
+    private val json = Json {
+        ignoreUnknownKeys = false
+        prettyPrint = true
+        encodeDefaults = false
+    }
+
+    fun encode(config: MenuConfig): String = json.encodeToString(config)
+
     const val MAX_DEPTH_UNDER_TAB: Int = 2
+    }
 }

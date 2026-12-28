@@ -2,6 +2,9 @@
 
 package com.wackearl.hauto.service
 
+import com.wackearl.hauto.R
+import com.wackearl.hauto.text.ResourceTextSource
+import com.wackearl.hauto.text.TextSource
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -49,13 +52,12 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
     private lateinit var haClient: HomeAssistantClient
     private lateinit var dispatcher: ActionDispatcher
     private lateinit var mapper: MediaItemMapper
+    private lateinit var texts: TextSource
+    private lateinit var treeBuilder: MenuConfigTreeBuilder
+    private lateinit var statusFormatter: StatusFormatter
 
     @Volatile
-    private var currentTree: BrowseTree = MenuConfigTreeBuilder.build(
-        config = null,
-        isConfigured = false,
-        showTestTab = false,
-    )
+    private lateinit var currentTree: BrowseTree
 
     private val liveStatusSubtitles = ConcurrentHashMap<String, String>()
     private val lastFolderRefreshMs = ConcurrentHashMap<String, Long>()
@@ -73,10 +75,13 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
         super.onCreate()
 
         settingsStore = EncryptedSettingsRepository(applicationContext)
-        haClient = HomeAssistantClient()
+        texts = ResourceTextSource(applicationContext)
+        treeBuilder = MenuConfigTreeBuilder(texts)
+        statusFormatter = StatusFormatter(texts)
+        haClient = HomeAssistantClient(texts)
         mapper = MediaItemMapper(packageName = packageName)
         packageValidator = PackageValidator(applicationContext)
-        dispatcher = ActionDispatcher(treeProvider = { currentTree })
+        dispatcher = ActionDispatcher(treeProvider = { currentTree }, texts = texts)
 
         reloadTreeFromSettings(notifyRoot = false)
 
@@ -94,7 +99,7 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
                 buildMetadata(
                     mediaId = BrowseTree.ROOT_ID,
                     title = "HAuto",
-                    subtitle = "Bereit",
+                    subtitle = texts.get(R.string.ready),
                     icon = MenuIcon.GARAGE,
                 ),
             )
@@ -176,7 +181,7 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
 
     private fun reloadTreeFromSettings(notifyRoot: Boolean) {
         val snapshot = settingsStore.loadSnapshot()
-        currentTree = MenuConfigTreeBuilder.build(
+        currentTree = treeBuilder.build(
             config = snapshot.menuConfig,
             isConfigured = snapshot.isConfigured,
             showTestTab = snapshot.showTestTab,
@@ -219,7 +224,7 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
             for ((item, res) in results) {
                 val target = item.haTarget ?: continue
                 val formatted = when (res) {
-                    is HaResult.Success -> StatusFormatter.format(
+                    is HaResult.Success -> statusFormatter.format(
                         rawState = res.data.state,
                         domain = res.data.domain,
                         deviceClass = target.deviceClass ?: res.data.deviceClass,
@@ -299,7 +304,7 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
                         buildMetadata(
                             mediaId = result.mediaId,
                             title = result.title,
-                            subtitle = "Bereits ausgelöst (noch ${seconds}s)",
+                            subtitle = texts.get(R.string.status_debounced, seconds),
                             icon = result.icon,
                         ),
                     )
@@ -335,7 +340,7 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
         val token = settingsStore.getToken().orEmpty()
         if (snapshot.primaryUrl.isBlank() || token.isBlank()) {
             mediaSession.setPlaybackState(
-                buildErrorPlaybackState("Bitte zuerst in der HAuto-App einrichten"),
+                buildErrorPlaybackState(texts.get(R.string.error_setup_first)),
             )
             return
         }
@@ -344,7 +349,7 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
             buildMetadata(
                 mediaId = action.mediaId,
                 title = action.title,
-                subtitle = "Wird ausgeführt …",
+                subtitle = texts.get(R.string.status_running),
                 icon = action.icon,
             ),
         )
@@ -399,7 +404,7 @@ class HAutoMediaBrowserService : MediaBrowserServiceCompat() {
                 )
             ) {
                 is HaResult.Success -> {
-                    val formatted = StatusFormatter.format(
+                    val formatted = statusFormatter.format(
                         rawState = res.data.state,
                         domain = res.data.domain,
                         deviceClass = target.deviceClass ?: res.data.deviceClass,

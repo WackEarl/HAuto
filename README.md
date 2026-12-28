@@ -7,8 +7,8 @@ An Android Auto media-browser application that exposes whitelisted Home Assistan
 1. In Home Assistant, open your user profile (recommended: a dedicated non-admin user) and create a **Long-Lived Access Token**.
 2. Open **HAuto** on your phone.
 3. Enter your Home Assistant HTTPS URL (plus an optional HTTPS fallback URL) and paste the token. The token is encrypted with an Android Keystore AES-256-GCM key and is never displayed again after saving.
-4. Tap **Speichern** and **Verbindung testen**.
-5. Tap **Einträge wählen** to load your Home Assistant entities, search/filter by domain, select the entities to expose in Android Auto, optionally rename or reorder them, and save.
+4. Tap **Save** and **Test connection**.
+5. Tap **Choose entries** to load your Home Assistant entities, search/filter by domain, select the entities to expose in Android Auto, optionally rename or reorder them, and save.
 
 ## Whitelist & Security Model
 
@@ -31,10 +31,10 @@ The picker stores selections as a validated JSON whitelist internally:
 {
   "tabs": [
     {
-      "title": "Schalten",
+      "title": "Switches",
       "items": [
         {
-          "title": "Example Light an",
+          "title": "Example Light on",
           "action": {
             "domain": "light",
             "service": "turn_on",
@@ -43,7 +43,7 @@ The picker stores selections as a validated JSON whitelist internally:
           "group_title": "Example Light"
         },
         {
-          "title": "Example Light aus",
+          "title": "Example Light off",
           "action": {
             "domain": "light",
             "service": "turn_off",
@@ -60,7 +60,7 @@ The picker stores selections as a validated JSON whitelist internally:
           "title": "Example Door",
           "status": {
             "entity_id": "binary_sensor.example_door",
-            "map": { "on": "offen", "off": "zu" },
+            "map": { "on": "open", "off": "closed" },
             "device_class": "door"
           }
         }

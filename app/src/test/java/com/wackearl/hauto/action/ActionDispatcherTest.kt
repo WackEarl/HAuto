@@ -1,5 +1,6 @@
 package com.wackearl.hauto.action
 
+import com.wackearl.hauto.text.XmlTextSource
 import com.wackearl.hauto.config.EntitySelectionConfigBuilder
 import com.wackearl.hauto.config.MenuConfigTreeBuilder
 import com.wackearl.hauto.config.SelectedEntity
@@ -15,6 +16,8 @@ import java.time.Instant
 import java.time.ZoneId
 
 class ActionDispatcherTest {
+
+    private val texts = XmlTextSource()
 
     private class MutableClock(
         private var currentInstant: Instant,
@@ -33,7 +36,8 @@ class ActionDispatcherTest {
         val clock = MutableClock(Instant.parse("2026-12-17T13:32:05Z")) // 14:32:05 CET
         var monoNowMs = 100_000L
         val dispatcher = ActionDispatcher(
-            tree = DummyMenuFactory.create(),
+            tree = DummyMenuFactory(texts).create(),
+            texts = texts,
             debouncer = ActionDebouncer(windowMs = 4_000L),
             clock = clock,
             monotonicMs = { monoNowMs },
@@ -42,8 +46,8 @@ class ActionDispatcherTest {
         val first = dispatcher.dispatchPlay(DummyMenuFactory.ACTION_GARAGE_LIGHT_ON)
         assertTrue(first is ActionDispatcher.DispatchResult.Success)
         first as ActionDispatcher.DispatchResult.Success
-        assertEquals("Garagenlicht an", first.title)
-        assertEquals("ausgelöst 14:32", first.subtitle)
+        assertEquals("Garage light on", first.title)
+        assertEquals("triggered 14:32", first.subtitle)
 
         monoNowMs += 1_000L
         val second = dispatcher.dispatchPlay(DummyMenuFactory.ACTION_GARAGE_LIGHT_ON)
@@ -53,18 +57,18 @@ class ActionDispatcherTest {
         clock.advanceSeconds(60)
         val third = dispatcher.dispatchPlay(DummyMenuFactory.ACTION_GARAGE_LIGHT_ON)
         assertTrue(third is ActionDispatcher.DispatchResult.Success)
-        assertEquals("ausgelöst 14:33", (third as ActionDispatcher.DispatchResult.Success).subtitle)
+        assertEquals("triggered 14:33", (third as ActionDispatcher.DispatchResult.Success).subtitle)
     }
 
     @Test
     fun dispatchPlayWithConfiguredTreeReturnsWhitelistedHaAction() {
-        val config = EntitySelectionConfigBuilder.buildConfig(
-            listOf(SelectedEntity("light.example_lamp", "light", "Lampe")),
+        val config = EntitySelectionConfigBuilder(texts).buildConfig(
+            listOf(SelectedEntity("light.example_lamp", "light", "Lamp")),
         )!!
-        val tree = MenuConfigTreeBuilder.build(config = config, isConfigured = true, showTestTab = false)
+        val tree = MenuConfigTreeBuilder(texts).build(config = config, isConfigured = true, showTestTab = false)
         val firstAction = tree.allItems().filterIsInstance<MenuItem.ActionItem>().first()
 
-        val dispatcher = ActionDispatcher(tree = tree, monotonicMs = { 10_000L })
+        val dispatcher = ActionDispatcher(texts = texts, tree = tree, monotonicMs = { 10_000L })
         val result = dispatcher.dispatchPlay(firstAction.id)
         assertTrue(result is ActionDispatcher.DispatchResult.HaAction)
         result as ActionDispatcher.DispatchResult.HaAction
@@ -79,7 +83,7 @@ class ActionDispatcherTest {
 
     @Test
     fun dispatchPlayRejectsUnknownIdsAndFolders() {
-        val dispatcher = ActionDispatcher(tree = DummyMenuFactory.create())
+        val dispatcher = ActionDispatcher(texts = texts, tree = DummyMenuFactory(texts).create())
 
         val unknown = dispatcher.dispatchPlay("injected_domain.service")
         assertTrue(unknown is ActionDispatcher.DispatchResult.Error)
@@ -92,7 +96,7 @@ class ActionDispatcherTest {
 
     @Test
     fun dispatchPlaySimulatesErrorForTestErrorEntry() {
-        val dispatcher = ActionDispatcher(tree = DummyMenuFactory.create())
+        val dispatcher = ActionDispatcher(texts = texts, tree = DummyMenuFactory(texts).create())
         val result = dispatcher.dispatchPlay(DummyMenuFactory.TEST_ACTION_ERROR)
 
         assertTrue(result is ActionDispatcher.DispatchResult.Error)
@@ -102,7 +106,7 @@ class ActionDispatcherTest {
     @Test
     fun recordFolderBrowseCountsRepeatedFiresForTriggerFolderOnly() {
         val clock = MutableClock(Instant.parse("2026-12-17T13:32:05Z")) // 14:32:05 CET
-        val dispatcher = ActionDispatcher(tree = DummyMenuFactory.create(), clock = clock)
+        val dispatcher = ActionDispatcher(texts = texts, tree = DummyMenuFactory(texts).create(), clock = clock)
 
         assertNull(dispatcher.recordFolderBrowse(DummyMenuFactory.TAB_GARAGE))
         assertNull(dispatcher.recordFolderBrowse("unknown_folder"))

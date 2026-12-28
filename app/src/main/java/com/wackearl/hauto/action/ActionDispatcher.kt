@@ -1,5 +1,7 @@
 package com.wackearl.hauto.action
 
+import com.wackearl.hauto.R
+import com.wackearl.hauto.text.TextSource
 import com.wackearl.hauto.model.BrowseTree
 import com.wackearl.hauto.model.DummyMenuFactory
 import com.wackearl.hauto.model.HaActionTarget
@@ -12,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 class ActionDispatcher(
     private val treeProvider: () -> BrowseTree,
+    private val texts: TextSource,
     private val debouncer: ActionDebouncer = ActionDebouncer(),
     private val clock: Clock = Clock.systemDefaultZone(),
     /** Monotonic time source for debouncing; wall-clock changes must not affect it. */
@@ -19,11 +22,13 @@ class ActionDispatcher(
 ) {
     constructor(
         tree: BrowseTree,
+        texts: TextSource,
         debouncer: ActionDebouncer = ActionDebouncer(),
         clock: Clock = Clock.systemDefaultZone(),
         monotonicMs: () -> Long = { System.nanoTime() / 1_000_000L },
     ) : this(
         treeProvider = { tree },
+        texts = texts,
         debouncer = debouncer,
         clock = clock,
         monotonicMs = monotonicMs,
@@ -36,14 +41,14 @@ class ActionDispatcher(
             ?: return DispatchResult.Error(
                 mediaId = mediaId,
                 errorCode = ERROR_UNKNOWN_ITEM,
-                message = "Unbekannter Eintrag",
+                message = texts.get(R.string.error_unknown_item),
             )
 
         return when (item) {
             is MenuItem.Folder -> DispatchResult.Error(
                 mediaId = mediaId,
                 errorCode = ERROR_NOT_PLAYABLE,
-                message = "Ordner kann nicht direkt abgespielt werden",
+                message = texts.get(R.string.error_folder_not_playable),
             )
 
             is MenuItem.StatusItem -> {
@@ -77,7 +82,7 @@ class ActionDispatcher(
                             DispatchResult.Error(
                                 mediaId = item.id,
                                 errorCode = ERROR_SIMULATED,
-                                message = "Testfehler: Keine Verbindung zu HA (Dummy)",
+                                message = texts.get(R.string.error_simulated),
                             )
                         } else if (item.haTarget != null) {
                             DispatchResult.HaAction(
@@ -102,7 +107,7 @@ class ActionDispatcher(
 
     fun formatTriggeredNow(): String {
         val hhmm = HH_MM_FORMATTER.format(clock.instant().atZone(clock.zone))
-        return "ausgelöst $hhmm"
+        return texts.get(R.string.status_triggered_at, hhmm)
     }
 
     fun recordFolderBrowse(folderId: String): BrowseTriggerStats? {

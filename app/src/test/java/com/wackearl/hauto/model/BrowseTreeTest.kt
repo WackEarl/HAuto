@@ -1,5 +1,6 @@
 package com.wackearl.hauto.model
 
+import com.wackearl.hauto.text.XmlTextSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -9,9 +10,11 @@ import org.junit.Test
 
 class BrowseTreeTest {
 
+    private val texts = XmlTextSource()
+
     @Test
     fun dummyTreeSatisfiesAndroidAutoRootConstraints() {
-        val tree = DummyMenuFactory.create()
+        val tree = DummyMenuFactory(texts).create()
 
         assertTrue("Root must have 1..4 tabs", tree.tabs.size in 1..BrowseTree.MAX_ROOT_TABS)
         assertEquals(3, tree.tabs.size)
@@ -27,7 +30,7 @@ class BrowseTreeTest {
 
     @Test
     fun dummyTreeHasUniqueIdsAndNoToggleActions() {
-        val tree = DummyMenuFactory.create()
+        val tree = DummyMenuFactory(texts).create()
         val allItems = tree.allItems()
         val ids = allItems.map { it.id }
 
@@ -43,7 +46,7 @@ class BrowseTreeTest {
 
     @Test
     fun garageTabHasSeparateOnAndOffEntriesWithoutGateOpener() {
-        val tree = DummyMenuFactory.create()
+        val tree = DummyMenuFactory(texts).create()
         val garageChildren = tree.childrenOf(DummyMenuFactory.TAB_GARAGE)
         assertNotNull(garageChildren)
 
@@ -67,7 +70,7 @@ class BrowseTreeTest {
 
     @Test
     fun statusTabHasFiveDummyStatusItems() {
-        val tree = DummyMenuFactory.create()
+        val tree = DummyMenuFactory(texts).create()
         val statusChildren = tree.childrenOf(DummyMenuFactory.TAB_STATUS)
         assertNotNull(statusChildren)
 
@@ -78,7 +81,7 @@ class BrowseTreeTest {
 
     @Test
     fun testTabHasPlayableAndBrowseTriggerEntries() {
-        val tree = DummyMenuFactory.create()
+        val tree = DummyMenuFactory(texts).create()
         val folder = tree.findById(DummyMenuFactory.TEST_FOLDER_TRIGGER) as? MenuItem.Folder
         assertNotNull(folder)
         assertTrue(folder!!.triggerOnBrowse)

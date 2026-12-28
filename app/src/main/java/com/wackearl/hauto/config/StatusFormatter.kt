@@ -1,6 +1,8 @@
 package com.wackearl.hauto.config
 
-object StatusFormatter {
+import com.wackearl.hauto.R
+import com.wackearl.hauto.text.TextSource
+class StatusFormatter(private val texts: TextSource) {
 
     fun format(
         rawState: String?,
@@ -11,8 +13,8 @@ object StatusFormatter {
     ): String {
         val state = rawState?.trim().orEmpty()
         if (state.isEmpty()) return "–"
-        if (state.equals("unavailable", ignoreCase = true)) return "nicht verfügbar"
-        if (state.equals("unknown", ignoreCase = true)) return "unbekannt"
+        if (state.equals("unavailable", ignoreCase = true)) return texts.get(R.string.state_unavailable)
+        if (state.equals("unknown", ignoreCase = true)) return texts.get(R.string.state_unknown)
 
         customMap[state]?.let { return it }
         customMap[state.lowercase()]?.let { return it }
@@ -26,12 +28,13 @@ object StatusFormatter {
     }
 
     fun defaultBinarySensorMap(deviceClass: String?): Map<String, String> {
-        return when (deviceClass?.lowercase()) {
-            "door", "garage_door", "opening", "window" -> mapOf("on" to "offen", "off" to "zu")
-            "motion", "occupancy", "presence" -> mapOf("on" to "Bewegung", "off" to "ruhig")
-            "sound", "vibration" -> mapOf("on" to "aktiv", "off" to "ruhig")
-            else -> mapOf("on" to "an", "off" to "aus")
+        val (on, off) = when (deviceClass?.lowercase()) {
+            "door", "garage_door", "opening", "window" -> R.string.state_open to R.string.state_closed
+            "motion", "occupancy", "presence" -> R.string.state_motion to R.string.state_quiet
+            "sound", "vibration" -> R.string.state_active to R.string.state_quiet
+            else -> R.string.state_on to R.string.state_off
         }
+        return mapOf("on" to texts.get(on), "off" to texts.get(off))
     }
 
     private fun formatBinarySensor(state: String, deviceClass: String?): String {

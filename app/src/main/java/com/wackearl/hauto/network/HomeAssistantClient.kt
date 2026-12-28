@@ -1,5 +1,7 @@
 package com.wackearl.hauto.network
 
+import com.wackearl.hauto.R
+import com.wackearl.hauto.text.TextSource
 import com.wackearl.hauto.config.HaEntitySummary
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +29,7 @@ sealed interface HaResult<out T> {
 }
 
 class HomeAssistantClient(
+    private val texts: TextSource,
     private val httpClient: OkHttpClient = defaultHttpClient(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
@@ -95,7 +98,7 @@ class HomeAssistantClient(
         responseParser = { bodyStream ->
             val raw = bodyStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             HaStatesStreamParser.parseSingleState(raw)
-                ?: throw IOException("Ungültige Status-Antwort von HA")
+                ?: throw IOException(texts.get(R.string.error_invalid_status_response))
         },
     )
 
@@ -127,13 +130,13 @@ class HomeAssistantClient(
     ): HaResult<T> = withContext(ioDispatcher) {
         if (primaryUrl.isBlank()) {
             return@withContext HaResult.Error(
-                message = ERROR_NO_CONNECTION,
+                message = texts.get(R.string.error_no_connection),
                 failedBeforeSend = true,
             )
         }
         if (token.isBlank()) {
             return@withContext HaResult.Error(
-                message = ERROR_INVALID_TOKEN,
+                message = texts.get(R.string.error_invalid_token),
                 httpCode = 401,
             )
         }
@@ -180,12 +183,12 @@ class HomeAssistantClient(
                     }
 
                     code == 401 || code == 403 -> HaResult.Error(
-                        message = ERROR_INVALID_TOKEN,
+                        message = texts.get(R.string.error_invalid_token),
                         httpCode = code,
                     )
 
                     else -> HaResult.Error(
-                        message = "Fehler HTTP $code",
+                        message = texts.get(R.string.error_http, code),
                         httpCode = code,
                     )
                 }
@@ -193,27 +196,24 @@ class HomeAssistantClient(
         } catch (_: IOException) {
             if (requestSent.get()) {
                 HaResult.Error(
-                    message = ERROR_UNCLEAR_STATE,
+                    message = texts.get(R.string.error_unclear_state),
                     failedBeforeSend = false,
                 )
             } else {
                 HaResult.Error(
-                    message = ERROR_NO_CONNECTION,
+                    message = texts.get(R.string.error_no_connection),
                     failedBeforeSend = true,
                 )
             }
         } catch (_: Exception) {
             HaResult.Error(
-                message = ERROR_UNCLEAR_STATE,
+                message = texts.get(R.string.error_unclear_state),
                 failedBeforeSend = false,
             )
         }
     }
 
     companion object {
-        const val ERROR_NO_CONNECTION = "Keine Verbindung zu HA, nicht ausgeführt"
-        const val ERROR_UNCLEAR_STATE = "Unklar, bitte Zustand prüfen"
-        const val ERROR_INVALID_TOKEN = "Token ungültig"
 
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 

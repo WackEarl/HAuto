@@ -1,5 +1,7 @@
 package com.wackearl.hauto.network
 
+import com.wackearl.hauto.R
+import com.wackearl.hauto.text.TextSource
 import java.net.URI
 
 sealed interface UrlValidationResult {
@@ -7,7 +9,7 @@ sealed interface UrlValidationResult {
     data class Invalid(val errorMessage: String) : UrlValidationResult
 }
 
-object UrlValidator {
+class UrlValidator(private val texts: TextSource) {
 
     fun validateHttpsUrl(raw: String, allowEmpty: Boolean = false): UrlValidationResult {
         val trimmed = raw.trim()
@@ -15,28 +17,28 @@ object UrlValidator {
             return if (allowEmpty) {
                 UrlValidationResult.Valid("")
             } else {
-                UrlValidationResult.Invalid("Bitte eine HTTPS-URL eingeben.")
+                UrlValidationResult.Invalid(texts.get(R.string.error_url_required))
             }
         }
 
         val uri = try {
             URI(trimmed)
         } catch (_: Exception) {
-            return UrlValidationResult.Invalid("Ungültige URL.")
+            return UrlValidationResult.Invalid(texts.get(R.string.error_url_invalid))
         }
 
         val scheme = uri.scheme?.lowercase()
         if (scheme != "https") {
-            return UrlValidationResult.Invalid("Nur HTTPS-URLs sind erlaubt (kein unverschlüsseltes HTTP).")
+            return UrlValidationResult.Invalid(texts.get(R.string.error_url_not_https))
         }
         if (uri.host.isNullOrBlank()) {
-            return UrlValidationResult.Invalid("URL enthält keinen gültigen Hostnamen.")
+            return UrlValidationResult.Invalid(texts.get(R.string.error_url_no_host))
         }
         if (!uri.userInfo.isNullOrEmpty()) {
-            return UrlValidationResult.Invalid("URL darf keine Zugangsdaten enthalten.")
+            return UrlValidationResult.Invalid(texts.get(R.string.error_url_user_info))
         }
         if (!uri.query.isNullOrEmpty() || !uri.fragment.isNullOrEmpty()) {
-            return UrlValidationResult.Invalid("Basis-URL darf keine Query-Parameter oder Fragmente enthalten.")
+            return UrlValidationResult.Invalid(texts.get(R.string.error_url_query))
         }
 
         val normalized = trimmed.trimEnd('/')

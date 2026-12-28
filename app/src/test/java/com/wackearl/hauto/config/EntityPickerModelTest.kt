@@ -1,5 +1,6 @@
 package com.wackearl.hauto.config
 
+import com.wackearl.hauto.text.XmlTextSource
 import com.wackearl.hauto.model.MenuItem
 import com.wackearl.hauto.network.HaStatesStreamParser
 import org.junit.Assert.assertEquals
@@ -11,47 +12,69 @@ import java.io.ByteArrayInputStream
 
 class EntityPickerModelTest {
 
+    private val texts = XmlTextSource()
+
     @Test
     fun selectionBuildsValidatedConfigAndRoundTrips() {
         val selected = listOf(
-            SelectedEntity("light.example_lamp", "light", "Flurlicht"),
-            SelectedEntity("switch.example_plug", "switch", "Steckdose"),
-            SelectedEntity("scene.evening", "scene", "Abend"),
-            SelectedEntity("binary_sensor.example_door", "binary_sensor", "Haustür", deviceClass = "door"),
-            SelectedEntity("sensor.example_dist", "sensor", "Abstand", unit = "cm"),
+            SelectedEntity("light.example_lamp", "light", "Hall light"),
+            SelectedEntity("switch.example_plug", "switch", "Plug"),
+            SelectedEntity("scene.evening", "scene", "Evening"),
+            SelectedEntity("binary_sensor.example_door", "binary_sensor", "Front door", deviceClass = "door"),
+            SelectedEntity("sensor.example_dist", "sensor", "Distance", unit = "cm"),
         )
 
-        val config = EntitySelectionConfigBuilder.buildConfig(selected)
+        val config = EntitySelectionConfigBuilder(texts).buildConfig(selected)
         assertNotNull(config)
-        val validation = MenuConfigValidator.validate(config!!)
+        val validation = MenuConfigValidator(texts).validate(config!!)
         assertTrue(validation is MenuConfigResult.Valid)
 
-        assertEquals(listOf("Schalten", "Szenen", "Status"), config.tabs.map { it.title })
+        assertEquals(listOf("Switches", "Scenes", "Status"), config.tabs.map { it.title })
         val switchTitles = config.tabs[0].items.map { it.title }
-        assertEquals(listOf("Flurlicht an", "Flurlicht aus", "Steckdose an", "Steckdose aus"), switchTitles)
-        assertEquals(listOf("Abend"), config.tabs[1].items.map { it.title })
-        assertEquals("offen", config.tabs[2].items[0].status?.map?.get("on"))
-        assertEquals("zu", config.tabs[2].items[0].status?.map?.get("off"))
+        assertEquals(listOf("Hall light on", "Hall light off", "Plug on", "Plug off"), switchTitles)
+        assertEquals(listOf("Evening"), config.tabs[1].items.map { it.title })
+        assertEquals("open", config.tabs[2].items[0].status?.map?.get("on"))
+        assertEquals("closed", config.tabs[2].items[0].status?.map?.get("off"))
         assertEquals("cm", config.tabs[2].items[1].status?.unit)
 
         val encoded = MenuConfigValidator.encode(config)
-        val reparsed = (MenuConfigValidator.parseAndValidate(encoded) as MenuConfigResult.Valid).config
-        val restored = EntitySelectionConfigBuilder.extractSelections(reparsed)
+        val reparsed = (MenuConfigValidator(texts).parseAndValidate(encoded) as MenuConfigResult.Valid).config
+        val restored = EntitySelectionConfigBuilder(texts).extractSelections(reparsed)
         assertEquals(selected.map { it.entityId }, restored.map { it.entityId })
         assertEquals(selected.map { it.displayTitle }, restored.map { it.displayTitle })
     }
 
     @Test
+    fun germanSelectionKeepsGermanTitlesAndRestoresNames() {
+        val builder = EntitySelectionConfigBuilder(XmlTextSource("values-de"))
+        val selected = listOf(SelectedEntity("light.example_lamp", "light", "Lamp"))
+
+        val config = builder.buildConfig(selected)!!
+        assertEquals(listOf("Schalten"), config.tabs.map { it.title })
+        assertEquals(listOf("Lamp an", "Lamp aus"), config.tabs[0].items.map { it.title })
+        assertEquals(listOf("Lamp"), builder.extractSelections(config).map { it.displayTitle })
+    }
+
+    @Test
+    fun sceneNamesKeepATrailingSwitchWord() {
+        val builder = EntitySelectionConfigBuilder(texts)
+        val selected = listOf(SelectedEntity("scene.movie", "scene", "Movie on"))
+
+        val restored = builder.extractSelections(builder.buildConfig(selected))
+        assertEquals(listOf("Movie on"), restored.map { it.displayTitle })
+    }
+
+    @Test
     fun treeBuilderGeneratesOpaqueIdsAndHandlesUnconfiguredAndTestTab() {
-        val unconfigured = MenuConfigTreeBuilder.build(
+        val unconfigured = MenuConfigTreeBuilder(texts).build(
             config = null,
             isConfigured = false,
             showTestTab = false,
         )
         assertEquals(1, unconfigured.tabs.size)
-        assertEquals("In der HAuto-App einrichten", unconfigured.tabs[0].children[0].title)
+        assertEquals("Set up in the HAuto app", unconfigured.tabs[0].children[0].title)
 
-        val withTestTab = MenuConfigTreeBuilder.build(
+        val withTestTab = MenuConfigTreeBuilder(texts).build(
             config = null,
             isConfigured = false,
             showTestTab = true,
@@ -59,10 +82,10 @@ class EntityPickerModelTest {
         assertEquals(2, withTestTab.tabs.size)
         assertEquals("Test", withTestTab.tabs[1].title)
 
-        val config = EntitySelectionConfigBuilder.buildConfig(
-            listOf(SelectedEntity("light.example_lamp", "light", "Lampe")),
+        val config = EntitySelectionConfigBuilder(texts).buildConfig(
+            listOf(SelectedEntity("light.example_lamp", "light", "Lamp")),
         )!!
-        val tree = MenuConfigTreeBuilder.build(config = config, isConfigured = true, showTestTab = false)
+        val tree = MenuConfigTreeBuilder(texts).build(config = config, isConfigured = true, showTestTab = false)
         val actions = tree.allItems().filterIsInstance<MenuItem.ActionItem>()
         assertEquals(2, actions.size)
         assertTrue(actions.none { it.id.contains("light.example_lamp") })
@@ -77,7 +100,7 @@ class EntityPickerModelTest {
             HaEntitySummary("switch.b", "switch", "Beta Switch", "on"),
         )
         val selected = listOf(
-            SelectedEntity("switch.b", "switch", "Mein Schalter"),
+            SelectedEntity("switch.b", "switch", "My switch"),
             SelectedEntity("light.a", "light", "Alpha Light"),
         )
 
@@ -85,7 +108,7 @@ class EntityPickerModelTest {
         assertFalse(PickerDomain.SENSOR in defaultDomains)
         assertFalse(PickerDomain.BINARY_SENSOR in defaultDomains)
 
-        val rows = EntityPickerFilter.filter(
+        val rows = EntityPickerFilter(texts).filter(
             allEntities = entities,
             selected = selected,
             query = "",
@@ -123,7 +146,7 @@ class EntityPickerModelTest {
 
         val startMs = System.nanoTime() / 1_000_000L
         val parsed = HaStatesStreamParser.parseAllowedStates(ByteArrayInputStream(payloadBytes))
-        val filtered = EntityPickerFilter.filter(
+        val filtered = EntityPickerFilter(texts).filter(
             allEntities = parsed,
             selected = emptyList(),
             query = "entity 44",
