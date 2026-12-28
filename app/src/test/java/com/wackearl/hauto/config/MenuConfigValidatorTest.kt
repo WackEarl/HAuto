@@ -1,10 +1,14 @@
 package com.wackearl.hauto.config
 
+import com.wackearl.hauto.text.XmlTextSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MenuConfigValidatorTest {
+
+    private val texts = XmlTextSource()
+    private val validator = MenuConfigValidator(texts)
 
     @Test
     fun validConfigParsesAndRoundTrips() {
@@ -12,14 +16,14 @@ class MenuConfigValidatorTest {
             {
               "tabs": [
                 {
-                  "title": "Schalten",
+                  "title": "Switches",
                   "items": [
                     {
-                      "title": "Flurlicht an",
+                      "title": "Hall light on",
                       "action": { "domain": "light", "service": "turn_on", "entity_id": "light.hallway" }
                     },
                     {
-                      "title": "Flurlicht aus",
+                      "title": "Hall light off",
                       "action": { "domain": "light", "service": "turn_off", "entity_id": "light.hallway" }
                     }
                   ]
@@ -28,8 +32,8 @@ class MenuConfigValidatorTest {
                   "title": "Status",
                   "items": [
                     {
-                      "title": "Haustür",
-                      "status": { "entity_id": "binary_sensor.front_door", "map": { "on": "offen", "off": "zu" } }
+                      "title": "Front door",
+                      "status": { "entity_id": "binary_sensor.front_door", "map": { "on": "open", "off": "closed" } }
                     }
                   ]
                 }
@@ -37,12 +41,12 @@ class MenuConfigValidatorTest {
             }
         """.trimIndent()
 
-        val parsed = MenuConfigValidator.parseAndValidate(raw)
+        val parsed = validator.parseAndValidate(raw)
         assertTrue(parsed is MenuConfigResult.Valid)
         val config = (parsed as MenuConfigResult.Valid).config
 
         val encoded = MenuConfigValidator.encode(config)
-        val reparsed = MenuConfigValidator.parseAndValidate(encoded)
+        val reparsed = validator.parseAndValidate(encoded)
         assertEquals(MenuConfigResult.Valid(config), reparsed)
     }
 
@@ -51,16 +55,16 @@ class MenuConfigValidatorTest {
         val raw = """
             {
               "tabs": [{
-                "title": "Schalten",
+                "title": "Switches",
                 "items": [{
-                  "title": "Licht",
+                  "title": "Light",
                   "action": { "domain": "light", "service": "toggle", "entity_id": "light.example" }
                 }]
               }]
             }
         """.trimIndent()
 
-        val result = MenuConfigValidator.parseAndValidate(raw)
+        val result = validator.parseAndValidate(raw)
         assertTrue(result is MenuConfigResult.Invalid)
         assertTrue((result as MenuConfigResult.Invalid).message.contains("toggle", ignoreCase = true))
     }
@@ -88,7 +92,7 @@ class MenuConfigValidatorTest {
                     ),
                 ),
             )
-            val result = MenuConfigValidator.validate(config)
+            val result = validator.validate(config)
             assertTrue("Domain $domain must be rejected", result is MenuConfigResult.Invalid)
         }
     }
@@ -106,16 +110,16 @@ class MenuConfigValidatorTest {
                 ),
             )
         }
-        val result = MenuConfigValidator.validate(MenuConfig(tabs))
+        val result = validator.validate(MenuConfig(tabs))
         assertTrue(result is MenuConfigResult.Invalid)
-        assertTrue((result as MenuConfigResult.Invalid).message.contains("Maximal 4 Tabs"))
+        assertTrue((result as MenuConfigResult.Invalid).message.contains("At most 4 tabs"))
     }
 
     @Test
     fun malformedJsonIsRejected() {
-        val result = MenuConfigValidator.parseAndValidate("{ not valid json")
+        val result = validator.parseAndValidate("{ not valid json")
         assertTrue(result is MenuConfigResult.Invalid)
-        assertTrue((result as MenuConfigResult.Invalid).message.contains("Ungültiges JSON"))
+        assertTrue((result as MenuConfigResult.Invalid).message.contains("Invalid JSON"))
     }
 
     @Test
@@ -123,7 +127,7 @@ class MenuConfigValidatorTest {
         val config = MenuConfig(
             tabs = listOf(
                 MenuTabConfig(
-                    title = "Schalten",
+                    title = "Switches",
                     items = listOf(
                         MenuEntryConfig(
                             title = "Mismatch",
@@ -133,7 +137,7 @@ class MenuConfigValidatorTest {
                 ),
             ),
         )
-        val result = MenuConfigValidator.validate(config)
+        val result = validator.validate(config)
         assertTrue(result is MenuConfigResult.Invalid)
     }
 }

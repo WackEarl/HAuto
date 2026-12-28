@@ -1,5 +1,7 @@
 package com.wackearl.hauto.network
 
+import com.wackearl.hauto.R
+import com.wackearl.hauto.text.XmlTextSource
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -15,6 +17,7 @@ import java.util.concurrent.TimeUnit
 
 class HomeAssistantClientTest {
 
+    private val texts = XmlTextSource()
     private lateinit var server: MockWebServer
     private lateinit var client: HomeAssistantClient
 
@@ -28,7 +31,7 @@ class HomeAssistantClientTest {
             .writeTimeout(1, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
             .build()
-        client = HomeAssistantClient(httpClient = okHttp)
+        client = HomeAssistantClient(texts, httpClient = okHttp)
     }
 
     @After
@@ -58,18 +61,18 @@ class HomeAssistantClientTest {
     }
 
     @Test
-    fun mapsHttpStatusCodesToExpectedGermanErrors() = runTest {
+    fun mapsHttpStatusCodesToExpectedErrors() = runTest {
         server.enqueue(MockResponse().setResponseCode(401))
         val r401 = client.testConnection(server.url("/").toString(), null, "tok")
-        assertEquals(HomeAssistantClient.ERROR_INVALID_TOKEN, (r401 as HaResult.Error).message)
+        assertEquals(texts.get(R.string.error_invalid_token), (r401 as HaResult.Error).message)
 
         server.enqueue(MockResponse().setResponseCode(404))
         val r404 = client.testConnection(server.url("/").toString(), null, "tok")
-        assertEquals("Fehler HTTP 404", (r404 as HaResult.Error).message)
+        assertEquals("HTTP error 404", (r404 as HaResult.Error).message)
 
         server.enqueue(MockResponse().setResponseCode(500))
         val r500 = client.testConnection(server.url("/").toString(), null, "tok")
-        assertEquals("Fehler HTTP 500", (r500 as HaResult.Error).message)
+        assertEquals("HTTP error 500", (r500 as HaResult.Error).message)
     }
 
     @Test
@@ -90,7 +93,7 @@ class HomeAssistantClientTest {
             )
 
             assertTrue(result is HaResult.Error)
-            assertEquals(HomeAssistantClient.ERROR_UNCLEAR_STATE, (result as HaResult.Error).message)
+            assertEquals(texts.get(R.string.error_unclear_state), (result as HaResult.Error).message)
             assertEquals("Fallback must not be called after request was sent", 0, fallbackServer.requestCount)
         } finally {
             fallbackServer.shutdown()
@@ -123,6 +126,6 @@ class HomeAssistantClientTest {
         )
 
         assertTrue(result is HaResult.Error)
-        assertEquals(HomeAssistantClient.ERROR_NO_CONNECTION, (result as HaResult.Error).message)
+        assertEquals(texts.get(R.string.error_no_connection), (result as HaResult.Error).message)
     }
 }

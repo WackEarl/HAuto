@@ -1,5 +1,6 @@
 package com.wackearl.hauto.ui
 
+import com.wackearl.hauto.text.ResourceTextSource
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
@@ -42,6 +43,8 @@ class EntityPickerActivity : Activity() {
     private lateinit var settingsRepository: EncryptedSettingsRepository
     private lateinit var haClient: HomeAssistantClient
     private lateinit var adapter: EntityPickerAdapter
+    private lateinit var pickerFilter: EntityPickerFilter
+    private lateinit var selectionBuilder: EntitySelectionConfigBuilder
 
     private lateinit var inputSearch: EditText
     private lateinit var chipsContainer: LinearLayout
@@ -66,7 +69,10 @@ class EntityPickerActivity : Activity() {
         SystemBarInsets.setContentViewWithInsets(this, R.layout.activity_entity_picker, R.id.picker_content)
 
         settingsRepository = EncryptedSettingsRepository(applicationContext)
-        haClient = HomeAssistantClient()
+        val texts = ResourceTextSource(applicationContext)
+        pickerFilter = EntityPickerFilter(texts)
+        selectionBuilder = EntitySelectionConfigBuilder(texts)
+        haClient = HomeAssistantClient(texts)
 
         inputSearch = findViewById(R.id.input_search)
         chipsContainer = findViewById(R.id.container_domain_chips)
@@ -79,7 +85,7 @@ class EntityPickerActivity : Activity() {
         textEmpty = findViewById(R.id.text_empty)
         recyclerView = findViewById(R.id.recycler_entities)
 
-        selected = EntitySelectionConfigBuilder
+        selected = selectionBuilder
             .extractSelections(settingsRepository.loadMenuConfig())
             .toMutableList()
 
@@ -106,8 +112,8 @@ class EntityPickerActivity : Activity() {
         chipsContainer.removeAllViews()
         for (domain in PickerDomain.entries) {
             val chip = ToggleButton(this).apply {
-                textOn = domain.labelDe
-                textOff = domain.labelDe
+                textOn = getString(domain.labelRes)
+                textOff = getString(domain.labelRes)
                 isChecked = domain in activeDomains
                 isAllCaps = false
                 setOnCheckedChangeListener { _, isChecked ->
@@ -188,7 +194,7 @@ class EntityPickerActivity : Activity() {
     }
 
     private fun applyFilter() {
-        val rows = EntityPickerFilter.filter(
+        val rows = pickerFilter.filter(
             allEntities = allEntities,
             selected = selected,
             query = currentQuery,
@@ -260,13 +266,13 @@ class EntityPickerActivity : Activity() {
     }
 
     private fun saveSelection() {
-        val config = EntitySelectionConfigBuilder.buildConfig(selected)
+        val config = selectionBuilder.buildConfig(selected)
         if (config == null) {
             settingsRepository.saveMenuConfig(null)
             finish()
             return
         }
-        when (val validation = MenuConfigValidator.validate(config)) {
+        when (val validation = MenuConfigValidator(ResourceTextSource(applicationContext)).validate(config)) {
             is MenuConfigResult.Valid -> {
                 settingsRepository.saveMenuConfig(validation.config)
                 Toast.makeText(this, R.string.settings_saved_ok, Toast.LENGTH_SHORT).show()
@@ -275,7 +281,7 @@ class EntityPickerActivity : Activity() {
 
             is MenuConfigResult.Invalid -> {
                 AlertDialog.Builder(this)
-                    .setTitle("Ungültige Auswahl")
+                    .setTitle(R.string.picker_invalid_selection)
                     .setMessage(validation.message)
                     .setPositiveButton(android.R.string.ok, null)
                     .show()

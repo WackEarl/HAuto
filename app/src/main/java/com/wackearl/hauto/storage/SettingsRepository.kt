@@ -1,5 +1,6 @@
 package com.wackearl.hauto.storage
 
+import com.wackearl.hauto.text.ResourceTextSource
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -33,6 +34,8 @@ class EncryptedSettingsRepository(
     context: Context,
     private val crypto: KeystoreCrypto = KeystoreCrypto(),
 ) : SettingsStore {
+
+    private val validator = MenuConfigValidator(ResourceTextSource(context.applicationContext))
 
     private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
@@ -92,7 +95,7 @@ class EncryptedSettingsRepository(
 
     override fun loadMenuConfig(): MenuConfig? {
         val raw = prefs.getString(KEY_MENU_CONFIG_JSON, null) ?: return null
-        return when (val result = MenuConfigValidator.parseAndValidate(raw)) {
+        return when (val result = validator.parseAndValidate(raw)) {
             is MenuConfigResult.Valid -> result.config
             is MenuConfigResult.Invalid -> null
         }
